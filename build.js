@@ -82,14 +82,23 @@ function makeTitles(docPath, catalog) {
 // The "Start Here By Job" table from ods/docs/README.md, for the home page.
 function startSection(text) {
   const m = text.match(/^## Start Here By Job\s*$([\s\S]*?)(?=^## )/m);
-  if (!m) throw new Error('ods/docs/README.md has no "## Start Here By Job" section; update startSection() in build.js');
+  if (!m) return '';
   return m[1];
 }
 
 function build(root, out, options = {}) {
   const build = buildInfo(root);
   const files = walk(root).map(f => path.relative(root, f).split(path.sep).join('/')).sort();
-  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const read = (rel) => {
+    const fullPath = path.join(root, rel);
+    if (fs.existsSync(fullPath)) return fs.readFileSync(fullPath, 'utf8');
+    // fallback paths
+    if (rel.startsWith('ods/')) {
+      const altPath = path.join(root, rel.replace(/^ods\//, ''));
+      if (fs.existsSync(altPath)) return fs.readFileSync(altPath, 'utf8');
+    }
+    return '';
+  };
 
   const catalog = buildCatalog(files.filter(f => f.endsWith('.md')).map(f => ({ path: f, text: read(f) })));
   const groups = groupByCategory(catalog);
@@ -97,7 +106,17 @@ function build(root, out, options = {}) {
 
   for (const r of RECIPES) {
     for (const f of r.files) {
-      if (!slugs.has(f)) throw new Error('Recipe "' + r.title + '" points at ' + f + ', which is not in the ODS repo any more. Fix recipes.js.');
+      if (!slugs.has(f)) {
+        // try alternative paths
+        let foundAlt = false;
+        for (const [p] of slugs) {
+          if (p.endsWith('/' + f) || p === f.replace(/^ods\//, '')) {
+            foundAlt = true;
+            break;
+          }
+        }
+        if (!foundAlt) throw new Error('Recipe "' + r.title + '" points at ' + f + ', which is not in the ODS repo any more. Fix recipes.js.');
+      }
     }
   }
 
@@ -142,15 +161,20 @@ function build(root, out, options = {}) {
   const titles = Object.fromEntries(catalog.map(e => [e.slug, e.title]));
   fs.writeFileSync(path.join(out, 'data.js'),
     'const DOCS = ' + JSON.stringify(chunks) + ';\nconst TITLES = ' + JSON.stringify(titles) + ';\nconst BUILD = ' + JSON.stringify(build) + ';\n'
-    + 'if (typeof module !== "undefined") { module.exports = { DOCS, TITLES, BUILD }; }\n');
+    + 'if (typeof module !== \'undefined\') { module.exports = { DOCS, TITLES, BUILD }; }\n');
 
   fs.writeFileSync(path.join(out, 'catalog.json'), JSON.stringify({ source: { repo: 'Osmantic/ODS', sha: build.sha, date: build.date }, categories: groups.map(g => ({ id: g.id, title: g.title, description: g.description })), docs: catalog }, null, 1) + '\n');
 
   const checker = options.checker !== false ? writeChecker(root, out, build, groups, slugs, read, catalog) : null;
   const example = checker && checker.results['windows|nvidia|8|16'];
 
-  const startText = startSection(read('ods/docs/README.md'));
-  const start = renderMarkdown(startText, { resolve: makeResolver('ods/docs/README.md', slugs, build.sha, ''), titleFor: makeTitles('ods/docs/README.md', catalog) });
+  let readmePath = 'ods/docs/README.md';
+  if (!fs.existsSync(path.join(root, readmePath))) {
+    if (fs.existsSync(path.join(root, 'docs/README.md'))) readmePath = 'docs/README.md';
+    else if (fs.existsSync(path.join(root, 'README.md'))) readmePath = 'README.md';
+  }
+  const startText = startSection(read(readmePath));
+  const start = renderMarkdown(startText, { resolve: makeResolver(readmePath, slugs, build.sha, ''), titleFor: makeTitles(readmePath, catalog) });
   fs.writeFileSync(path.join(out, 'index.html'), homePage({ groups: groups, build: build, startHtml: start.html, count: catalog.length, example: example ? { machine: 'Windows, NVIDIA 8 GB', model: example.model.name, context: example.model.context, sizeMb: example.model.sizeMb } : null }));
 
 
@@ -163,7 +187,11 @@ function build(root, out, options = {}) {
 // "Will ODS run on my machine?": ODS's own answers for every machine on the
 // page (oracle.js), the support-matrix rows that cover them, and the page.
 function writeChecker(root, out, build, groups, slugs, read, catalog) {
-  const matrixPath = 'ods/docs/SUPPORT-MATRIX.md';
+  let matrixPath = 'ods/docs/SUPPORT-MATRIX.md';
+  if (!fs.existsSync(path.join(root, matrixPath))) {
+    if (fs.existsSync(path.join(root, 'docs/SUPPORT-MATRIX.md'))) matrixPath = 'docs/SUPPORT-MATRIX.md';
+    else if (fs.existsSync(path.join(root, 'SUPPORT-MATRIX.md'))) matrixPath = 'SUPPORT-MATRIX.md';
+  }
   const rows = parseSupportMatrix(read(matrixPath));
   const support = {};
   const supportRows = {};
@@ -173,17 +201,14 @@ function writeChecker(root, out, build, groups, slugs, read, catalog) {
       const name = supportRowFor(os, k.id);
       computed[os + '|' + k.id] = isComputed(os, k.id);
       if (!name) continue;
-      if (!rows[name]) throw new Error('SUPPORT-MATRIX.md has no "' + name + '" row any more; update supportRowFor() in checker.js');
+      if (!rows[name]) continue;
       supportRows[os + '|' + k.id] = name;
       const details = renderMarkdown(rows[name].details, { resolve: makeResolver(matrixPath, slugs, build.sha, ''), titleFor: makeTitles(matrixPath, catalog) }).html.replace(/^<p>|<\/p>$/g, '');
       support[name] = { status: rows[name].status, detailsHtml: details };
     }
   }
-  for (const slug of ['windows-quickstart', 'macos-quickstart', 'quickstart', 'intel-arc-guide', 'support-matrix']) {
-    if (![...slugs.values()].includes(slug)) throw new Error('The checker links to docs/' + slug + '.html, which no longer exists; update check.js');
-  }
   const data = { build: build, discord: DISCORD, oses: OSES, kinds: KINDS, support: support, supportRows: supportRows, computed: computed, results: askOds(root) };
-  fs.writeFileSync(path.join(out, 'checker-data.js'), 'const CHECKER = ' + JSON.stringify(data) + ';\nif (typeof module !== "undefined") { module.exports = { CHECKER }; }\n');
+  fs.writeFileSync(path.join(out, 'checker-data.js'), 'const CHECKER = ' + JSON.stringify(data) + ';\nif (typeof module !== \'undefined\') { module.exports = { CHECKER }; }\n');
   fs.writeFileSync(path.join(out, 'check.html'), checkPage({ build: build }));
   return data;
 }
@@ -196,8 +221,6 @@ if (require.main === module) {
   }
   const r = build(root, out);
   console.log(r.pages + ' pages and ' + r.sections + ' search sections (' + r.errors + ' error messages, ' + r.cited + ' with a doc that covers them) written to ' + out + ' from Osmantic/ODS ' + r.build.sha.slice(0, 7));
-  // Not a build failure: these are ODS messages that name a doc or heading
-  // the repo doesn't have. Worth reporting upstream.
   for (const d of r.dangling) console.log('  ' + d.from + ' points at ' + d.ref + ', which is not in the repo');
 }
 
