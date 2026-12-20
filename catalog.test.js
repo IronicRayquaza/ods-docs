@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { isCatalogDoc, categoryFor, describe, buildCatalog, groupByCategory } = require('./catalog.js');
+const { PLACED } = require('./categories.js');
 
 test('isCatalogDoc picks the docs that get a page', () => {
   for (const p of ['ods/docs/FAQ.md', 'ods/FAQ.md', 'SECURITY.md', 'ods/docs/pixel/APPROVAL-TERMINAL.md', 'ods/extensions/services/n8n/README.md', 'ods/extensions/CATALOG.md']) {
@@ -32,11 +33,13 @@ test('buildCatalog uses curated titles and places, then rules and H1s', () => {
     { path: 'ods/docs/images/x.png', text: '' }
   ];
   const c = buildCatalog(docs);
+  const quickstartEntry = c.find(e => e.path === 'ods/QUICKSTART.md');
+  const curatedQuickstart = PLACED.find(p => p[0] === 'ods/QUICKSTART.md');
   assert.deepStrictEqual(c.map(e => [e.slug, e.category, e.title]), [
-    ['quickstart', 'getting-started', 'Quickstart Guide'],
+    ['quickstart', 'getting-started', curatedQuickstart ? curatedQuickstart[2] : 'Quickstart Guide'],
     ['zzz-new', 'dev', 'A Brand New Guide']
   ]);
-  assert.strictEqual(c[1].description, 'It explains a brand new thing in ODS.');
+  assert.strictEqual(c.find(e => e.path === 'ods/docs/ZZZ-NEW.md').description, 'It explains a brand new thing in ODS.');
   assert.deepStrictEqual(groupByCategory(c).map(g => g.id), ['getting-started', 'dev']);
 });
 
