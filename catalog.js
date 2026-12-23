@@ -41,7 +41,7 @@ function firstHeading(text) {
 
 // The first plain paragraph of the doc, cleaned of Markdown, cut to a line.
 function describe(text) {
-  const blocks = text.replace(/\r/g, '').replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, '').split(/\n\s*\n/);
+  const blocks = text.replace(/\r/g, '').replace(/^(|~~\/)?[\s\S]*?^\1.*$/gm, '').split(/\n\s*\n/);
   for (const block of blocks) {
     const b = block.trim();
     if (!b || /^(#|<|\||!\[|\[!\[|>|[-*_]{3}|[-*+] |\d+\. |\[!)/.test(b)) continue;
