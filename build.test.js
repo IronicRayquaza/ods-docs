@@ -35,12 +35,9 @@ function fixture(recipeFiles) {
   write(root, 'ods/docs/WINDOWS-QUICKSTART.md', '# Windows\n\nInstall ODS on Windows from a normal PowerShell window.\n\nSee [the quickstart](../QUICKSTART.md#install).\n');
   write(root, 'ods/installers/phases/05-docker.sh', '#!/bin/bash\n' +
     '# Docker must be running.\n' +
-    'error "Docker is not running. Start Docker and re-run."
-' +
-    'ai_bad "The Windows path needs a normal PowerShell window."
-' +
-    'ai "See docs/WINDOWS-QUICKSTART.md for the steps."
-');
+    'error "Docker is not running. Start Docker and re-run.";\n' +
+    'ai_bad "The Windows path needs a normal PowerShell window.";\n' +
+    'ai "See docs/WINDOWS-QUICKSTART.md for the steps.";\n');
   write(root, 'ods/docs/TROUBLESHOOTING.md', '# Troubleshooting\n\nFixes for the problems people hit most often.\n\n## Docker\n\nIf the installer says "Docker is not running. Start Docker and re-run." open Docker first.\n');
   for (const f of recipeFiles) if (!fs.existsSync(path.join(root, f))) write(root, f, '# ' + f + '\n\nA placeholder guide used by a recipe in this test.\n');
   const git = (args) => execFileSync('git', ['-C', root].concat(args), { stdio: 'pipe' });
