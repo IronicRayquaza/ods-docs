@@ -73,7 +73,29 @@ function makeResolver(docPath, slugs, sha, prefix) {
     const frag = hash >= 0 ? url.slice(hash) : '';
     const target = repoTarget(docPath, url);
     if (target.startsWith('../') || target === '..') return '#';
-    if (!isImage && slugs.has(target)) return prefix + 'docs/' + slugs.get(target) + '.html' + frag;
+    
+    let matchedTarget = null;
+    if (slugs.has(target)) {
+      matchedTarget = target;
+    } else if (slugs.has('docs/' + target)) {
+      matchedTarget = 'docs/' + target;
+    } else if (slugs.has('ods/' + target)) {
+      matchedTarget = 'ods/' + target;
+    } else if (slugs.has('ods/docs/' + target)) {
+      matchedTarget = 'ods/docs/' + target;
+    } else {
+      // try searching suffixes
+      for (const [sKey] of slugs) {
+        if (sKey === target || sKey.endsWith('/' + target)) {
+          matchedTarget = sKey;
+          break;
+        }
+      }
+    }
+
+    if (!isImage && matchedTarget && slugs.has(matchedTarget)) {
+      return prefix + 'docs/' + slugs.get(matchedTarget) + '.html' + frag;
+    }
     if (isImage) return RAW + sha + '/' + target;
     return BLOB + sha + '/' + target + frag;
   };
