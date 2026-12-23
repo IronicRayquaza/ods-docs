@@ -54,7 +54,13 @@ function repoTarget(docPath, url) {
     if (!(err instanceof URIError)) throw err;
     target = rawPath;
   }
-  target = target.startsWith('/') ? target.slice(1) : path.posix.normalize(path.posix.join(path.posix.dirname(docPath), target));
+  if (target.startsWith('/ods/')) {
+    target = target.slice(5);
+  } else if (target.startsWith('/')) {
+    target = target.slice(1);
+  } else {
+    target = path.posix.normalize(path.posix.join(path.posix.dirname(docPath), target));
+  }
   return target.replace(/\/$/, '');
 }
 
